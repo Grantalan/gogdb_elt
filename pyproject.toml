@@ -36,3 +36,7 @@ dev = [
 [tool.uv.build-backend]
 module-name = "elt"
 module-root = ""
+
+[tool.uv]
+# Always use a uv-managed Python, never Anaconda or system Python.
+python-preference = "only-managed"
