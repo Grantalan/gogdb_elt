@@ -34,28 +34,61 @@ def connect(db_path: Path = DB_PATH) -> duckdb.DuckDBPyConnection:
     )
 
 
+def load_ids(con: duckdb.DuckDBPyConnection, raw: str) -> int:
+    con.execute(f"CREATE OR REPLACE TABLE raw_ids AS SELECT json AS product_id FROM read_json_auto('{raw}/ids.json')")
+    return con.execute("SELECT count(*) FROM raw_ids").fetchall()[0][0]
+
+
+def load_products(con: duckdb.DuckDBPyConnection, raw: str) -> int:
+    con.execute(f"CREATE OR REPLACE TABLE raw_products AS SELECT * FROM read_json_auto('{raw}/products/*/product.json')")
+    return con.execute("SELECT count(*) FROM raw_products").fetchall()[0][0]
+
+
+def load_prices(con: duckdb.DuckDBPyConnection, raw: str) -> int:
+    con.execute(f"CREATE OR REPLACE TABLE raw_prices AS SELECT {PRODUCT_ID}, US FROM read_json_auto('{raw}/products/*/prices.json', filename = true)")
+    return con.execute("SELECT count(*) FROM raw_prices").fetchall()[0][0]
+
+
+def load_prices_pre2019(con: duckdb.DuckDBPyConnection, raw: str) -> int:
+    con.execute(f"CREATE OR REPLACE TABLE raw_prices_pre2019 AS SELECT {PRODUCT_ID}, US FROM read_json_auto('{raw}/products/*/prices_pre2019.json', filename = true)")
+    return con.execute("SELECT count(*) FROM raw_prices_pre2019").fetchall()[0][0]
+
+
+def load_changes(con: duckdb.DuckDBPyConnection, raw: str) -> int:
+    con.execute(f"CREATE OR REPLACE TABLE raw_changes AS SELECT * FROM read_json_auto('{raw}/products/*/changes.json')")
+    return con.execute("SELECT count(*) FROM raw_changes").fetchall()[0][0]
+
+
+def load_builds(con: duckdb.DuckDBPyConnection, raw: str) -> int:
+    con.execute(f"CREATE OR REPLACE TABLE raw_builds AS SELECT {PRODUCT_ID}, json FROM read_json_objects('{raw}/products/*/builds/*.json', filename = true)")
+    return con.execute("SELECT count(*) FROM raw_builds").fetchall()[0][0]
+
+
 def load_all(con: duckdb.DuckDBPyConnection, key: str) -> dict[str, int]:
-    """Load the backup at ``key`` into one raw table per file type; return the row counts."""
+    """Load the backup at ``key`` into one raw table per file type; return the row counts.
+
+    Each table loads on its own: if one fails, it's printed and skipped.
+    """
+    loads = {
+        "raw_ids": load_ids,
+        "raw_products": load_products,
+        "raw_prices": load_prices,
+        "raw_prices_pre2019": load_prices_pre2019,
+        "raw_changes": load_changes,
+        "raw_builds": load_builds,
+    }
+    counts = {}
     with tempfile.TemporaryDirectory() as raw:
         body = get_s3_client().get_object(Bucket=S3_BUCKET, Key=key)["Body"]
         with tarfile.open(fileobj=body, mode="r|xz") as tar:
             tar.extractall(raw, filter="data")
 
-        tables = {
-            "raw_ids": f"SELECT json AS product_id FROM read_json_auto('{raw}/ids.json')",
-            "raw_products": f"SELECT * FROM read_json_auto('{raw}/products/*/product.json')",
-            "raw_prices": f"SELECT {PRODUCT_ID}, US FROM read_json_auto('{raw}/products/*/prices.json', filename = true)",
-            "raw_prices_pre2019": f"SELECT {PRODUCT_ID}, US FROM read_json_auto('{raw}/products/*/prices_pre2019.json', filename = true)",
-            "raw_changes": f"SELECT * FROM read_json_auto('{raw}/products/*/changes.json')",
-            "raw_builds": f"SELECT {PRODUCT_ID}, json FROM read_json_objects('{raw}/products/*/builds/*.json', filename = true)",
-        }
-        for table, select in tables.items():
-            con.execute(f"CREATE OR REPLACE TABLE {table} AS {select}")
-
-    return {
-        table: con.sql(f"SELECT count(*) FROM {table}").fetchall()[0][0]
-        for table in tables
-    }
+        for table, load in loads.items():
+            try:
+                counts[table] = load(con, raw)
+            except duckdb.Error as e:
+                print(f"{table} failed to load: {e}")
+    return counts
 
 
 if __name__ == "__main__":
