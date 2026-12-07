@@ -11,6 +11,8 @@ curl -s https://www.gogdb.org/backups_v3/products/$(curl -s https://www.gogdb.or
 * Set up docker image YAML.
 * Configure httpx and botoS3 client.
 * Land data in RustFS.
+* Decompress tar.xz in Duck DB
+* Build structured 3NF tables
 
 ### Run the pipeline
 1. `cp .env.example .env` fill in variables:
@@ -22,7 +24,7 @@ curl -s https://www.gogdb.org/backups_v3/products/$(curl -s https://www.gogdb.or
    - `S3_BUCKET=gogdb-raw`
 2. `docker compose up -d`
 3. `uv sync`
-4. `uv run gogdb-pipeline`
+4. `uv run -m gogdb-pipeline`
 
 ### Documentation:
 > [RustFS](https://docs.rustfs.com/) ·
