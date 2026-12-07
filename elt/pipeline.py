@@ -2,12 +2,12 @@
 
 This is the entry point for ``uv run gogdb-pipeline``:
 
-    extract (GOG DB -> RustFS) -> load (RustFS -> DuckDB)
+    extract (GOG DB -> RustFS) -> load (RustFS -> DuckDB) -> transform (sql/)
 """
 
 from __future__ import annotations
 
-from elt import extract, load
+from elt import extract, load, transform
 
 
 def main() -> None:
@@ -16,6 +16,7 @@ def main() -> None:
     con = load.connect()
     try:
         print("Loaded:", load.load_all(con, key))
+        print("Transformed:", transform.run_transforms(con))
     finally:
         con.close()
 

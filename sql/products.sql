@@ -1,5 +1,5 @@
 -- One row per product: every plain column (no lists/structs/JSON),
--- minus the long HTML text (description, changelog), plus the series.
+-- minus the long HTML text (description, changelog). series_id -> series.
 CREATE OR REPLACE TABLE products AS
 SELECT
     id,
@@ -29,6 +29,5 @@ SELECT
     link_forum,
     link_store,
     link_support,
-    series.id AS series_id,
-    series.name AS series_name
+    series.id AS series_id
 FROM raw_products
