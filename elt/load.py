@@ -28,7 +28,6 @@ PRODUCT_ID = r"regexp_extract(filename, 'products/(\d+)/', 1)::BIGINT AS product
 def connect(db_path: Path = DB_PATH) -> duckdb.DuckDBPyConnection:
     """Open (creating it if needed) the DuckDB database and return the connection."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    # Write the file in DuckDB 1.3 format so DataGrip's driver (1.3.1) can open it.
     return duckdb.connect(
         str(db_path), config={"storage_compatibility_version": "v1.3.0"}
     )
@@ -39,8 +38,20 @@ def load_ids(con: duckdb.DuckDBPyConnection, raw: str) -> int:
     return con.execute("SELECT count(*) FROM raw_ids").fetchall()[0][0]
 
 
+# Only the product.json columns the transforms use. Skipping the heavy ones
+# (download file lists, builds, description, screenshots...) makes this ~2.5x faster.
+PRODUCT_COLUMNS = """
+    id, title, slug, type, access, added_on, last_updated, global_date, store_date,
+    store_state, is_in_development, is_using_dosbox, age_rating, user_rating,
+    rank_bestselling, rank_trending, publisher, publishers, copyright, developers,
+    image_background, image_boxart, image_galaxy_background, image_icon,
+    image_icon_square, image_logo, link_forum, link_store, link_support,
+    series, tags, features, dlcs, comp_systems
+"""
+
+
 def load_products(con: duckdb.DuckDBPyConnection, raw: str) -> int:
-    con.execute(f"CREATE OR REPLACE TABLE raw_products AS SELECT * FROM read_json_auto('{raw}/products/*/product.json')")
+    con.execute(f"CREATE OR REPLACE TABLE raw_products AS SELECT {PRODUCT_COLUMNS} FROM read_json_auto('{raw}/products/*/product.json')")
     return con.execute("SELECT count(*) FROM raw_products").fetchall()[0][0]
 
 
